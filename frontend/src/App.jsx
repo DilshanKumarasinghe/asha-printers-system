@@ -17,155 +17,229 @@ function App() {
   const [totalAmount, setTotalAmount] = useState('');
   const [editingOrderId, setEditingOrderId] = useState(null);
 
-  // --- Fetch Data ---
-  const fetchCustomers = () => {
-    axios.get('http://localhost:8081/api/customers')
-      .then(response => setCustomers(response.data))
-      .catch(error => console.error(error));
-  };
+  // === Inventory State ===
+  const [inventory, setInventory] = useState([]);
+  const [itemName, setItemName] = useState('');
+  const [itemQuantity, setItemQuantity] = useState('');
+  const [itemUnit, setItemUnit] = useState('');
+  const [editingInventoryId, setEditingInventoryId] = useState(null);
 
-  const fetchOrders = () => {
-    axios.get('http://localhost:8081/api/orders')
-      .then(response => setOrders(response.data))
-      .catch(error => console.error(error));
-  };
+  // === Invoice State (අලුතින් එකතු කළ කොටස) ===
+  const [invoiceOrder, setInvoiceOrder] = useState(null);
+
+  // --- Fetch Data ---
+  const fetchCustomers = () => axios.get('http://localhost:8081/api/customers').then(res => setCustomers(res.data)).catch(err => console.error(err));
+  const fetchOrders = () => axios.get('http://localhost:8081/api/orders').then(res => setOrders(res.data)).catch(err => console.error(err));
+  const fetchInventory = () => axios.get('http://localhost:8081/api/inventory').then(res => setInventory(res.data)).catch(err => console.error(err));
 
   useEffect(() => {
     fetchCustomers();
     fetchOrders();
+    fetchInventory();
   }, []);
+
+  // ================= DASHBOARD SUMMARY CALCULATIONS =================
+  const totalRevenue = orders.reduce((sum, order) => sum + (order.totalAmount || 0), 0);
+  const pendingOrdersCount = orders.filter(o => o.status !== 'Completed').length;
+  const lowStockCount = inventory.filter(i => i.quantity <= 5).length;
+  const totalCustomers = customers.length;
 
   // ================= CUSTOMER FUNCTIONS =================
   const handleCustomerSubmit = (e) => {
     e.preventDefault();
     const customerData = { name, phone, address };
     if (editingId) {
-      axios.put(`http://localhost:8081/api/customers/${editingId}`, customerData)
-        .then(() => { alert('Updated!'); clearCustomerForm(); fetchCustomers(); })
-        .catch(error => console.error(error));
+      axios.put(`http://localhost:8081/api/customers/${editingId}`, customerData).then(() => { clearCustomerForm(); fetchCustomers(); });
     } else {
-      axios.post('http://localhost:8081/api/customers', customerData)
-        .then(() => { alert('Saved!'); clearCustomerForm(); fetchCustomers(); })
-        .catch(error => console.error(error));
+      axios.post('http://localhost:8081/api/customers', customerData).then(() => { clearCustomerForm(); fetchCustomers(); });
     }
   };
-
-  const handleEditCustomer = (customer) => {
-    setEditingId(customer.id); setName(customer.name); setPhone(customer.phone); setAddress(customer.address);
-  };
-
-  const handleDeleteCustomer = (id) => {
-    if (window.confirm("මෙම පාරිභෝගිකයාව මකා දැමිය යුතුද?")) {
-      axios.delete(`http://localhost:8081/api/customers/${id}`)
-        .then(() => { fetchCustomers(); fetchOrders(); })
-        .catch(error => console.error(error));
-    }
-  };
-
-  const clearCustomerForm = () => {
-    setEditingId(null); setName(''); setPhone(''); setAddress('');
-  };
+  const handleEditCustomer = (customer) => { setEditingId(customer.id); setName(customer.name); setPhone(customer.phone); setAddress(customer.address); };
+  const handleDeleteCustomer = (id) => { if (window.confirm("මකා දැමිය යුතුද?")) axios.delete(`http://localhost:8081/api/customers/${id}`).then(() => { fetchCustomers(); fetchOrders(); }); };
+  const clearCustomerForm = () => { setEditingId(null); setName(''); setPhone(''); setAddress(''); };
 
   // ================= ORDER FUNCTIONS =================
   const handleOrderSubmit = (e) => {
     e.preventDefault();
-    if (!editingOrderId && !selectedCustomerId) {
-      alert("කරුණාකර පාරිභෝගිකයෙකු තෝරන්න!");
-      return;
-    }
+    if (!editingOrderId && !selectedCustomerId) return alert("පාරිභෝගිකයෙකු තෝරන්න!");
     
-    // දැනට තියෙන Status එක ගන්නවා (අලුත් නම් Pending)
     const currentStatus = editingOrderId ? orders.find(o => o.id === editingOrderId).status : "Pending";
-
-    const orderData = { 
-      description, 
-      quantity: parseInt(quantity), 
-      totalAmount: parseFloat(totalAmount),
-      status: currentStatus
-    };
+    const orderData = { description, quantity: parseInt(quantity), totalAmount: parseFloat(totalAmount), status: currentStatus };
 
     if (editingOrderId) {
-      // Edit කරනවා නම් (PUT)
-      axios.put(`http://localhost:8081/api/orders/${editingOrderId}`, orderData)
-        .then(() => {
-          alert('ඇණවුම යාවත්කාලීන කළා!');
-          clearOrderForm(); fetchOrders();
-        })
-        .catch(error => console.error(error));
+      axios.put(`http://localhost:8081/api/orders/${editingOrderId}`, orderData).then(() => { clearOrderForm(); fetchOrders(); });
     } else {
-      // අලුතින් දානවා නම් (POST)
-      axios.post(`http://localhost:8081/api/orders/customer/${selectedCustomerId}`, orderData)
-        .then(() => {
-          alert('ඇණවුම සාර්ථකව එකතු කළා!');
-          clearOrderForm(); fetchOrders(); fetchCustomers();
-        })
-        .catch(error => console.error(error));
+      axios.post(`http://localhost:8081/api/orders/customer/${selectedCustomerId}`, orderData).then(() => { clearOrderForm(); fetchOrders(); fetchCustomers(); });
     }
   };
-
   const handleEditOrder = (order) => {
-    setEditingOrderId(order.id);
-    setDescription(order.description);
-    setQuantity(order.quantity);
-    setTotalAmount(order.totalAmount);
-    // Edit කරද්දි customerID එක select box එකේ පෙන්නන්න
+    setEditingOrderId(order.id); setDescription(order.description); setQuantity(order.quantity); setTotalAmount(order.totalAmount);
     const customer = customers.find(c => c.printOrders && c.printOrders.some(o => o.id === order.id));
     if (customer) setSelectedCustomerId(customer.id);
   };
+  const handleDeleteOrder = (id) => { if (window.confirm("මකා දැමිය යුතුද?")) axios.delete(`http://localhost:8081/api/orders/${id}`).then(() => { fetchOrders(); fetchCustomers(); }); };
+  const toggleOrderStatus = (order) => {
+    const updatedOrder = { ...order, status: order.status === "Completed" ? "Pending" : "Completed" };
+    axios.put(`http://localhost:8081/api/orders/${order.id}`, updatedOrder).then(() => fetchOrders());
+  };
+  const clearOrderForm = () => { setEditingOrderId(null); setDescription(''); setQuantity(''); setTotalAmount(''); setSelectedCustomerId(''); };
+  
+  // ඕඩර් එකට අදාළ කස්ටමර්ව හොයන ෆන්ක්ෂන් එක
+  const getCustomerForOrder = (orderId) => {
+    return customers.find(c => c.printOrders && c.printOrders.some(o => o.id === orderId));
+  };
 
-  const handleDeleteOrder = (id) => {
-    if (window.confirm("මෙම ඇණවුම මකා දැමිය යුතුද?")) {
-      axios.delete(`http://localhost:8081/api/orders/${id}`)
-        .then(() => { fetchOrders(); fetchCustomers(); })
-        .catch(error => console.error(error));
+  // ================= INVENTORY FUNCTIONS =================
+  const handleInventorySubmit = (e) => {
+    e.preventDefault();
+    const inventoryData = { itemName, quantity: parseInt(itemQuantity), unit: itemUnit };
+    if (editingInventoryId) {
+      axios.put(`http://localhost:8081/api/inventory/${editingInventoryId}`, inventoryData).then(() => { clearInventoryForm(); fetchInventory(); });
+    } else {
+      axios.post('http://localhost:8081/api/inventory', inventoryData).then(() => { clearInventoryForm(); fetchInventory(); });
     }
   };
+  const handleEditInventory = (item) => { setEditingInventoryId(item.id); setItemName(item.itemName); setItemQuantity(item.quantity); setItemUnit(item.unit); };
+  const handleDeleteInventory = (id) => { if (window.confirm("මකා දැමිය යුතුද?")) axios.delete(`http://localhost:8081/api/inventory/${id}`).then(() => fetchInventory()); };
+  const clearInventoryForm = () => { setEditingInventoryId(null); setItemName(''); setItemQuantity(''); setItemUnit(''); };
 
-  // Status එක Pending/Completed අතර මාරු කරන විශේෂ Function එක
-  const toggleOrderStatus = (order) => {
-    const newStatus = order.status === "Completed" ? "Pending" : "Completed";
-    const updatedOrder = { ...order, status: newStatus };
 
-    axios.put(`http://localhost:8081/api/orders/${order.id}`, updatedOrder)
-      .then(() => fetchOrders())
-      .catch(error => console.error("Status Update Failed", error));
-  };
+  // =========================================================================
+  // ================= INVOICE VIEW (බිල්පත පෙන්වන කොටස) =====================
+  // =========================================================================
+  if (invoiceOrder) {
+    const customer = getCustomerForOrder(invoiceOrder.id) || { name: 'නොදනී', phone: '-', address: '-' };
+    const today = new Date().toLocaleDateString();
 
-  const clearOrderForm = () => {
-    setEditingOrderId(null); setDescription(''); setQuantity(''); setTotalAmount(''); setSelectedCustomerId('');
-  };
+    return (
+      <div style={{ padding: '40px', fontFamily: 'Arial, sans-serif', maxWidth: '800px', margin: '0 auto', backgroundColor: 'white', minHeight: '100vh' }}>
+        
+        {/* ප්‍රින්ට් කරනකොට බටන් ටික හැංගෙන්න දාන කෝඩ් එක */}
+        <style>
+          {`
+            @media print {
+              .no-print { display: none !important; }
+              body { background-color: white; }
+            }
+          `}
+        </style>
 
-  const getCustomerNameForOrder = (orderId) => {
-    const customer = customers.find(c => c.printOrders && c.printOrders.some(o => o.id === orderId));
-    return customer ? customer.name : 'නොදනී';
-  };
+        {/* Action Buttons (ප්‍රින්ට් කරනකොට පේන්නේ නෑ) */}
+        <div className="no-print" style={{ marginBottom: '20px', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+          <button onClick={() => window.print()} style={{ padding: '10px 20px', backgroundColor: '#27ae60', color: 'white', border: 'none', borderRadius: '5px', cursor: 'pointer', fontSize: '16px', fontWeight: 'bold' }}>
+            🖨️ Print Invoice
+          </button>
+          <button onClick={() => setInvoiceOrder(null)} style={{ padding: '10px 20px', backgroundColor: '#e74c3c', color: 'white', border: 'none', borderRadius: '5px', cursor: 'pointer', fontSize: '16px', fontWeight: 'bold' }}>
+            🔙 Back to Dashboard
+          </button>
+        </div>
 
+        {/* Invoice Header */}
+        <div style={{ borderBottom: '2px solid #2c3e50', paddingBottom: '20px', marginBottom: '30px', textAlign: 'center' }}>
+          <h1 style={{ margin: '0', color: '#2c3e50', fontSize: '36px', textTransform: 'uppercase' }}>Asha Printers</h1>
+          <p style={{ margin: '5px 0 0 0', color: '#7f8c8d', fontSize: '16px' }}>Kandy Road, Mawathagama</p>
+          <p style={{ margin: '5px 0 0 0', color: '#7f8c8d', fontSize: '16px' }}>Tel: 077 123 4567 | Email: info@ashaprinters.com</p>
+        </div>
+
+        {/* Invoice Details & Customer Info */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '40px' }}>
+          <div>
+            <h3 style={{ color: '#2980b9', margin: '0 0 10px 0' }}>Bill To:</h3>
+            <strong style={{ fontSize: '18px' }}>{customer.name}</strong><br />
+            {customer.address}<br />
+            Phone: {customer.phone}
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            <h2 style={{ margin: '0', color: '#34495e' }}>INVOICE</h2>
+            <p style={{ margin: '5px 0' }}><strong>Invoice No:</strong> #INV-{invoiceOrder.id}</p>
+            <p style={{ margin: '5px 0' }}><strong>Date:</strong> {today}</p>
+            <p style={{ margin: '5px 0' }}>
+              <strong>Status:</strong> <span style={{ color: invoiceOrder.status === 'Completed' ? '#27ae60' : '#e67e22' }}>{invoiceOrder.status}</span>
+            </p>
+          </div>
+        </div>
+
+        {/* Items Table */}
+        <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '30px' }}>
+          <thead>
+            <tr style={{ backgroundColor: '#34495e', color: 'white' }}>
+              <th style={{ padding: '12px', textAlign: 'left', border: '1px solid #ddd' }}>Description</th>
+              <th style={{ padding: '12px', textAlign: 'center', border: '1px solid #ddd' }}>Quantity</th>
+              <th style={{ padding: '12px', textAlign: 'right', border: '1px solid #ddd' }}>Total Amount (Rs.)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style={{ padding: '12px', border: '1px solid #ddd' }}>{invoiceOrder.description}</td>
+              <td style={{ padding: '12px', textAlign: 'center', border: '1px solid #ddd' }}>{invoiceOrder.quantity}</td>
+              <td style={{ padding: '12px', textAlign: 'right', border: '1px solid #ddd' }}>{invoiceOrder.totalAmount.toLocaleString(...[, {minimumFractionDigits: 2}])}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        {/* Total Summary */}
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <div style={{ width: '300px', backgroundColor: '#f8f9fa', padding: '20px', borderRadius: '5px', border: '1px solid #ddd' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '20px', fontWeight: 'bold', color: '#2c3e50' }}>
+              <span>Grand Total:</span>
+              <span>Rs. {invoiceOrder.totalAmount.toLocaleString(...[, {minimumFractionDigits: 2}])}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer Message */}
+        <div style={{ marginTop: '50px', textAlign: 'center', color: '#7f8c8d', borderTop: '1px solid #ddd', paddingTop: '20px' }}>
+          <p>Thank you for your business!</p>
+          <p style={{ fontSize: '12px' }}>System Developed by Anjana Dilshan</p>
+        </div>
+
+      </div>
+    );
+  }
+
+
+  // =========================================================================
+  // ================= MAIN DASHBOARD VIEW (සාමාන්‍ය පෙනුම) =====================
+  // =========================================================================
   return (
     <div style={{ padding: '20px', fontFamily: 'Arial, sans-serif', backgroundColor: '#ecf0f1', minHeight: '100vh' }}>
       <h1 style={{ textAlign: 'center', color: '#2c3e50', margin: '0 0 20px 0' }}>Asha Printers - System Dashboard</h1>
       
-      <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
-        {/* === CUSTOMER SECTION === */}
-        <div style={{ flex: '1 1 400px', backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+      {/* SUMMARY CARDS */}
+      <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', justifyContent: 'center', marginBottom: '30px' }}>
+        <div style={{ ...summaryCardStyle, backgroundColor: '#27ae60' }}>
+          <div style={{ fontSize: '30px' }}>💰</div><h3 style={{ margin: '10px 0 5px 0' }}>මුළු ආදායම</h3><h2 style={{ margin: '0' }}>රු. {totalRevenue.toLocaleString()}</h2>
+        </div>
+        <div style={{ ...summaryCardStyle, backgroundColor: '#f39c12' }}>
+          <div style={{ fontSize: '30px' }}>⏳</div><h3 style={{ margin: '10px 0 5px 0' }}>පොරොත්තු ඇණවුම්</h3><h2 style={{ margin: '0' }}>{pendingOrdersCount}</h2>
+        </div>
+        <div style={{ ...summaryCardStyle, backgroundColor: '#e74c3c' }}>
+          <div style={{ fontSize: '30px' }}>⚠️</div><h3 style={{ margin: '10px 0 5px 0' }}>තොග අඩු භාණ්ඩ</h3><h2 style={{ margin: '0' }}>{lowStockCount}</h2>
+        </div>
+        <div style={{ ...summaryCardStyle, backgroundColor: '#2980b9' }}>
+          <div style={{ fontSize: '30px' }}>👥</div><h3 style={{ margin: '10px 0 5px 0' }}>මුළු පාරිභෝගිකයින්</h3><h2 style={{ margin: '0' }}>{totalCustomers}</h2>
+        </div>
+      </div>
+
+      {/* COLUMNS */}
+      <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', justifyContent: 'center' }}>
+        
+        {/* CUSTOMER SECTION */}
+        <div style={{ flex: '1 1 350px', backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
           <h2 style={{ color: '#2980b9', borderBottom: '2px solid #2980b9', paddingBottom: '10px' }}>👥 පාරිභෝගිකයින්</h2>
-          
           <form onSubmit={handleCustomerSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
             <input type="text" placeholder="නම (Name)" value={name} onChange={(e) => setName(e.target.value)} required style={inputStyle} />
             <input type="text" placeholder="දුරකථන අංකය (Phone)" value={phone} onChange={(e) => setPhone(e.target.value)} required style={inputStyle} />
             <input type="text" placeholder="ලිපිනය (Address)" value={address} onChange={(e) => setAddress(e.target.value)} required style={inputStyle} />
             <div style={{ display: 'flex', gap: '10px' }}>
-              <button type="submit" style={{ ...btnStyle, backgroundColor: editingId ? '#f39c12' : '#27ae60' }}>
-                {editingId ? "Update Customer" : "Save Customer"}
-              </button>
+              <button type="submit" style={{ ...btnStyle, backgroundColor: editingId ? '#f39c12' : '#27ae60' }}>{editingId ? "Update" : "Save"}</button>
               {editingId && <button type="button" onClick={clearCustomerForm} style={{ ...btnStyle, backgroundColor: '#95a5a6' }}>Cancel</button>}
             </div>
           </form>
-
           <ul style={{ listStyleType: 'none', padding: 0 }}>
             {customers.map(customer => (
               <li key={customer.id} style={{ backgroundColor: '#f8f9fa', margin: '10px 0', padding: '10px', borderRadius: '5px', borderLeft: '4px solid #3498db' }}>
-                <strong>{customer.name}</strong> <br/>
-                <small>📞 {customer.phone} | 🏠 {customer.address}</small>
+                <strong>{customer.name}</strong> <br/><small>📞 {customer.phone} | 🏠 {customer.address}</small>
                 <div style={{ marginTop: '10px' }}>
                   <button onClick={() => handleEditCustomer(customer)} style={{ ...actionBtnStyle, backgroundColor: '#3498db' }}>Edit</button>
                   <button onClick={() => handleDeleteCustomer(customer.id)} style={{ ...actionBtnStyle, backgroundColor: '#e74c3c' }}>Delete</button>
@@ -175,49 +249,63 @@ function App() {
           </ul>
         </div>
 
-        {/* === ORDER SECTION === */}
+        {/* ORDER SECTION */}
         <div style={{ flex: '1 1 400px', backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
-          <h2 style={{ color: '#8e44ad', borderBottom: '2px solid #8e44ad', paddingBottom: '10px' }}>🖨️ ඇණවුම් (Print Orders)</h2>
-          
+          <h2 style={{ color: '#8e44ad', borderBottom: '2px solid #8e44ad', paddingBottom: '10px' }}>🖨️ ඇණවුම්</h2>
           <form onSubmit={handleOrderSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
             <select value={selectedCustomerId} onChange={(e) => setSelectedCustomerId(e.target.value)} required style={inputStyle} disabled={editingOrderId !== null}>
               <option value="">-- පාරිභෝගිකයෙකු තෝරන්න --</option>
-              {customers.map(c => (
-                <option key={c.id} value={c.id}>{c.name} ({c.phone})</option>
-              ))}
+              {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             <input type="text" placeholder="විස්තරය (උදා: Business Cards)" value={description} onChange={(e) => setDescription(e.target.value)} required style={inputStyle} />
             <input type="number" placeholder="ප්‍රමාණය (Quantity)" value={quantity} onChange={(e) => setQuantity(e.target.value)} required style={inputStyle} />
-            <input type="number" step="0.01" placeholder="මුළු මුදල (Total Amount) Rs." value={totalAmount} onChange={(e) => setTotalAmount(e.target.value)} required style={inputStyle} />
-            
+            <input type="number" step="0.01" placeholder="මුළු මුදල Rs." value={totalAmount} onChange={(e) => setTotalAmount(e.target.value)} required style={inputStyle} />
             <div style={{ display: 'flex', gap: '10px' }}>
-              <button type="submit" style={{ ...btnStyle, backgroundColor: editingOrderId ? '#f39c12' : '#8e44ad' }}>
-                {editingOrderId ? "Update Order" : "Add Order"}
-              </button>
+              <button type="submit" style={{ ...btnStyle, backgroundColor: editingOrderId ? '#f39c12' : '#8e44ad' }}>{editingOrderId ? "Update" : "Add Order"}</button>
               {editingOrderId && <button type="button" onClick={clearOrderForm} style={{ ...btnStyle, backgroundColor: '#95a5a6' }}>Cancel</button>}
             </div>
           </form>
-
           <ul style={{ listStyleType: 'none', padding: 0 }}>
             {orders.map(order => (
               <li key={order.id} style={{ backgroundColor: '#f8f9fa', margin: '10px 0', padding: '15px', borderRadius: '5px', borderLeft: order.status === 'Completed' ? '6px solid #27ae60' : '6px solid #f39c12', position: 'relative' }}>
-                
-                {/* Status Badge */}
-                <span style={{ position: 'absolute', top: '10px', right: '10px', padding: '3px 8px', borderRadius: '12px', fontSize: '11px', fontWeight: 'bold', color: 'white', backgroundColor: order.status === 'Completed' ? '#27ae60' : '#f39c12' }}>
-                  {order.status || 'Pending'}
-                </span>
-
-                <strong style={{ color: '#2c3e50', fontSize: '16px' }}>{order.description}</strong> (Qty: {order.quantity})<br/>
+                <span style={{ position: 'absolute', top: '10px', right: '10px', padding: '3px 8px', borderRadius: '12px', fontSize: '11px', fontWeight: 'bold', color: 'white', backgroundColor: order.status === 'Completed' ? '#27ae60' : '#f39c12' }}>{order.status || 'Pending'}</span>
+                <strong style={{ color: '#2c3e50' }}>{order.description}</strong> (Qty: {order.quantity})<br/>
                 <span style={{ color: '#e67e22', fontWeight: 'bold' }}>රු. {order.totalAmount}</span><br/>
-                <small style={{ color: '#7f8c8d' }}>පාරිභෝගිකයා: {getCustomerNameForOrder(order.id)}</small>
-                
+                <small style={{ color: '#7f8c8d' }}>පාරිභෝගිකයා: {getCustomerForOrder(order.id)?.name || 'නොදනී'}</small>
                 <div style={{ marginTop: '12px', display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
-                  {/* Status Toggle Button */}
-                  <button onClick={() => toggleOrderStatus(order)} style={{ ...actionBtnStyle, backgroundColor: order.status === 'Completed' ? '#f39c12' : '#27ae60' }}>
-                    {order.status === 'Completed' ? "Mark as Pending" : "Mark as Completed"}
-                  </button>
+                  <button onClick={() => toggleOrderStatus(order)} style={{ ...actionBtnStyle, backgroundColor: order.status === 'Completed' ? '#f39c12' : '#27ae60' }}>{order.status === 'Completed' ? "Mark Pending" : "Mark Completed"}</button>
+                  <button onClick={() => setInvoiceOrder(order)} style={{ ...actionBtnStyle, backgroundColor: '#9b59b6' }}>🖨️ Print Bill</button>
                   <button onClick={() => handleEditOrder(order)} style={{ ...actionBtnStyle, backgroundColor: '#3498db' }}>Edit</button>
                   <button onClick={() => handleDeleteOrder(order.id)} style={{ ...actionBtnStyle, backgroundColor: '#e74c3c' }}>Delete</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* INVENTORY SECTION */}
+        <div style={{ flex: '1 1 350px', backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+          <h2 style={{ color: '#16a085', borderBottom: '2px solid #16a085', paddingBottom: '10px' }}>📦 තොග පාලනය</h2>
+          <form onSubmit={handleInventorySubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
+            <input type="text" placeholder="භාණ්ඩයේ නම (උදා: A4 Paper)" value={itemName} onChange={(e) => setItemName(e.target.value)} required style={inputStyle} />
+            <input type="number" placeholder="ප්‍රමාණය (Quantity)" value={itemQuantity} onChange={(e) => setItemQuantity(e.target.value)} required style={inputStyle} />
+            <input type="text" placeholder="ඒකකය (උදා: Reams, Bottles)" value={itemUnit} onChange={(e) => setItemUnit(e.target.value)} required style={inputStyle} />
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button type="submit" style={{ ...btnStyle, backgroundColor: editingInventoryId ? '#f39c12' : '#16a085' }}>{editingInventoryId ? "Update" : "Add Item"}</button>
+              {editingInventoryId && <button type="button" onClick={clearInventoryForm} style={{ ...btnStyle, backgroundColor: '#95a5a6' }}>Cancel</button>}
+            </div>
+          </form>
+          <ul style={{ listStyleType: 'none', padding: 0 }}>
+            {inventory.map(item => (
+              <li key={item.id} style={{ backgroundColor: '#f8f9fa', margin: '10px 0', padding: '15px', borderRadius: '5px', borderLeft: '4px solid #1abc9c' }}>
+                <strong style={{ color: '#2c3e50', fontSize: '18px' }}>{item.itemName}</strong><br/>
+                <span style={{ color: item.quantity <= 5 ? '#e74c3c' : '#16a085', fontWeight: 'bold', fontSize: '16px' }}>
+                  {item.quantity} {item.unit}
+                </span> 
+                {item.quantity <= 5 && <span style={{ color: '#e74c3c', marginLeft: '10px', fontSize: '12px' }}>⚠️ තොග අඩුයි!</span>}
+                <div style={{ marginTop: '12px', display: 'flex', gap: '5px' }}>
+                  <button onClick={() => handleEditInventory(item)} style={{ ...actionBtnStyle, backgroundColor: '#3498db' }}>Edit</button>
+                  <button onClick={() => handleDeleteInventory(item.id)} style={{ ...actionBtnStyle, backgroundColor: '#e74c3c' }}>Delete</button>
                 </div>
               </li>
             ))}
@@ -229,6 +317,8 @@ function App() {
   );
 }
 
+// === STYLES ===
+const summaryCardStyle = { flex: '1 1 200px', color: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)', textAlign: 'center' };
 const inputStyle = { padding: '10px', borderRadius: '4px', border: '1px solid #ccc', fontSize: '15px' };
 const btnStyle = { padding: '12px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '16px', fontWeight: 'bold', flex: 1 };
 const actionBtnStyle = { padding: '6px 10px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' };
