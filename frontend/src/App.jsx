@@ -2,6 +2,11 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 
 function App() {
+  // === Auth State (ලොගින් වීම සඳහා අලුතින් එකතු කළ කොටස) ===
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [loginUser, setLoginUser] = useState('');
+  const [loginPass, setLoginPass] = useState('');
+
   // === Customer State ===
   const [customers, setCustomers] = useState([]);
   const [name, setName] = useState('');
@@ -24,7 +29,7 @@ function App() {
   const [itemUnit, setItemUnit] = useState('');
   const [editingInventoryId, setEditingInventoryId] = useState(null);
 
-  // === Invoice State (අලුතින් එකතු කළ කොටස) ===
+  // === Invoice State ===
   const [invoiceOrder, setInvoiceOrder] = useState(null);
 
   // --- Fetch Data ---
@@ -33,10 +38,28 @@ function App() {
   const fetchInventory = () => axios.get('http://localhost:8081/api/inventory').then(res => setInventory(res.data)).catch(err => console.error(err));
 
   useEffect(() => {
-    fetchCustomers();
-    fetchOrders();
-    fetchInventory();
-  }, []);
+    if (isLoggedIn) {
+      fetchCustomers();
+      fetchOrders();
+      fetchInventory();
+    }
+  }, [isLoggedIn]);
+
+  // ================= LOGIN FUNCTIONS =================
+  const handleLogin = (e) => {
+    e.preventDefault();
+    if (loginUser === 'admin' && loginPass === 'asha123') {
+      setIsLoggedIn(true);
+    } else {
+      alert("Username හෝ Password වැරදියි!");
+    }
+  };
+
+  const handleLogout = () => {
+    setIsLoggedIn(false);
+    setLoginUser('');
+    setLoginPass('');
+  };
 
   // ================= DASHBOARD SUMMARY CALCULATIONS =================
   const totalRevenue = orders.reduce((sum, order) => sum + (order.totalAmount || 0), 0);
@@ -62,10 +85,8 @@ function App() {
   const handleOrderSubmit = (e) => {
     e.preventDefault();
     if (!editingOrderId && !selectedCustomerId) return alert("පාරිභෝගිකයෙකු තෝරන්න!");
-    
     const currentStatus = editingOrderId ? orders.find(o => o.id === editingOrderId).status : "Pending";
     const orderData = { description, quantity: parseInt(quantity), totalAmount: parseFloat(totalAmount), status: currentStatus };
-
     if (editingOrderId) {
       axios.put(`http://localhost:8081/api/orders/${editingOrderId}`, orderData).then(() => { clearOrderForm(); fetchOrders(); });
     } else {
@@ -83,11 +104,7 @@ function App() {
     axios.put(`http://localhost:8081/api/orders/${order.id}`, updatedOrder).then(() => fetchOrders());
   };
   const clearOrderForm = () => { setEditingOrderId(null); setDescription(''); setQuantity(''); setTotalAmount(''); setSelectedCustomerId(''); };
-  
-  // ඕඩර් එකට අදාළ කස්ටමර්ව හොයන ෆන්ක්ෂන් එක
-  const getCustomerForOrder = (orderId) => {
-    return customers.find(c => c.printOrders && c.printOrders.some(o => o.id === orderId));
-  };
+  const getCustomerForOrder = (orderId) => customers.find(c => c.printOrders && c.printOrders.some(o => o.id === orderId));
 
   // ================= INVENTORY FUNCTIONS =================
   const handleInventorySubmit = (e) => {
@@ -105,7 +122,34 @@ function App() {
 
 
   // =========================================================================
-  // ================= INVOICE VIEW (බිල්පත පෙන්වන කොටස) =====================
+  // ================= 1. LOGIN VIEW =========================================
+  // =========================================================================
+  if (!isLoggedIn) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', backgroundColor: '#2c3e50', fontFamily: 'Arial, sans-serif' }}>
+        <div style={{ backgroundColor: 'white', padding: '40px', borderRadius: '10px', boxShadow: '0 10px 25px rgba(0,0,0,0.2)', width: '350px', textAlign: 'center' }}>
+          <h1 style={{ color: '#2980b9', marginBottom: '10px' }}>Asha Printers</h1>
+          <p style={{ color: '#7f8c8d', marginBottom: '30px' }}>System Login</p>
+          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+            <input 
+              type="text" placeholder="Username" required style={inputStyle}
+              value={loginUser} onChange={(e) => setLoginUser(e.target.value)} 
+            />
+            <input 
+              type="password" placeholder="Password" required style={inputStyle}
+              value={loginPass} onChange={(e) => setLoginPass(e.target.value)} 
+            />
+            <button type="submit" style={{ ...btnStyle, backgroundColor: '#2980b9', marginTop: '10px' }}>
+              Login
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // ================= 2. INVOICE VIEW =======================================
   // =========================================================================
   if (invoiceOrder) {
     const customer = getCustomerForOrder(invoiceOrder.id) || { name: 'නොදනී', phone: '-', address: '-' };
@@ -113,53 +157,29 @@ function App() {
 
     return (
       <div style={{ padding: '40px', fontFamily: 'Arial, sans-serif', maxWidth: '800px', margin: '0 auto', backgroundColor: 'white', minHeight: '100vh' }}>
-        
-        {/* ප්‍රින්ට් කරනකොට බටන් ටික හැංගෙන්න දාන කෝඩ් එක */}
         <style>
-          {`
-            @media print {
-              .no-print { display: none !important; }
-              body { background-color: white; }
-            }
-          `}
+          {` @media print { .no-print { display: none !important; } body { background-color: white; } } `}
         </style>
-
-        {/* Action Buttons (ප්‍රින්ට් කරනකොට පේන්නේ නෑ) */}
         <div className="no-print" style={{ marginBottom: '20px', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-          <button onClick={() => window.print()} style={{ padding: '10px 20px', backgroundColor: '#27ae60', color: 'white', border: 'none', borderRadius: '5px', cursor: 'pointer', fontSize: '16px', fontWeight: 'bold' }}>
-            🖨️ Print Invoice
-          </button>
-          <button onClick={() => setInvoiceOrder(null)} style={{ padding: '10px 20px', backgroundColor: '#e74c3c', color: 'white', border: 'none', borderRadius: '5px', cursor: 'pointer', fontSize: '16px', fontWeight: 'bold' }}>
-            🔙 Back to Dashboard
-          </button>
+          <button onClick={() => window.print()} style={{ padding: '10px 20px', backgroundColor: '#27ae60', color: 'white', border: 'none', borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold' }}>🖨️ Print Invoice</button>
+          <button onClick={() => setInvoiceOrder(null)} style={{ padding: '10px 20px', backgroundColor: '#e74c3c', color: 'white', border: 'none', borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold' }}>🔙 Back</button>
         </div>
-
-        {/* Invoice Header */}
         <div style={{ borderBottom: '2px solid #2c3e50', paddingBottom: '20px', marginBottom: '30px', textAlign: 'center' }}>
           <h1 style={{ margin: '0', color: '#2c3e50', fontSize: '36px', textTransform: 'uppercase' }}>Asha Printers</h1>
-          <p style={{ margin: '5px 0 0 0', color: '#7f8c8d', fontSize: '16px' }}>Kandy Road, Mawathagama</p>
-          <p style={{ margin: '5px 0 0 0', color: '#7f8c8d', fontSize: '16px' }}>Tel: 077 123 4567 | Email: info@ashaprinters.com</p>
+          <p style={{ margin: '5px 0 0 0', color: '#7f8c8d' }}>Kandy Road, Mawathagama</p>
+          <p style={{ margin: '5px 0 0 0', color: '#7f8c8d' }}>Tel: 077 123 4567 | Email: info@ashaprinters.com</p>
         </div>
-
-        {/* Invoice Details & Customer Info */}
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '40px' }}>
           <div>
             <h3 style={{ color: '#2980b9', margin: '0 0 10px 0' }}>Bill To:</h3>
-            <strong style={{ fontSize: '18px' }}>{customer.name}</strong><br />
-            {customer.address}<br />
-            Phone: {customer.phone}
+            <strong>{customer.name}</strong><br />{customer.address}<br />Phone: {customer.phone}
           </div>
           <div style={{ textAlign: 'right' }}>
             <h2 style={{ margin: '0', color: '#34495e' }}>INVOICE</h2>
-            <p style={{ margin: '5px 0' }}><strong>Invoice No:</strong> #INV-{invoiceOrder.id}</p>
-            <p style={{ margin: '5px 0' }}><strong>Date:</strong> {today}</p>
-            <p style={{ margin: '5px 0' }}>
-              <strong>Status:</strong> <span style={{ color: invoiceOrder.status === 'Completed' ? '#27ae60' : '#e67e22' }}>{invoiceOrder.status}</span>
-            </p>
+            <p><strong>Invoice No:</strong> #INV-{invoiceOrder.id}</p>
+            <p><strong>Date:</strong> {today}</p>
           </div>
         </div>
-
-        {/* Items Table */}
         <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '30px' }}>
           <thead>
             <tr style={{ backgroundColor: '#34495e', color: 'white' }}>
@@ -172,38 +192,38 @@ function App() {
             <tr>
               <td style={{ padding: '12px', border: '1px solid #ddd' }}>{invoiceOrder.description}</td>
               <td style={{ padding: '12px', textAlign: 'center', border: '1px solid #ddd' }}>{invoiceOrder.quantity}</td>
-              <td style={{ padding: '12px', textAlign: 'right', border: '1px solid #ddd' }}>{invoiceOrder.totalAmount.toLocaleString(...[, {minimumFractionDigits: 2}])}</td>
+              <td style={{ padding: '12px', textAlign: 'right', border: '1px solid #ddd' }}>{invoiceOrder.totalAmount.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
             </tr>
           </tbody>
         </table>
-
-        {/* Total Summary */}
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <div style={{ width: '300px', backgroundColor: '#f8f9fa', padding: '20px', borderRadius: '5px', border: '1px solid #ddd' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '20px', fontWeight: 'bold', color: '#2c3e50' }}>
-              <span>Grand Total:</span>
-              <span>Rs. {invoiceOrder.totalAmount.toLocaleString(...[, {minimumFractionDigits: 2}])}</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '20px', fontWeight: 'bold' }}>
+              <span>Grand Total:</span><span>Rs. {invoiceOrder.totalAmount.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
             </div>
           </div>
         </div>
-
-        {/* Footer Message */}
         <div style={{ marginTop: '50px', textAlign: 'center', color: '#7f8c8d', borderTop: '1px solid #ddd', paddingTop: '20px' }}>
           <p>Thank you for your business!</p>
           <p style={{ fontSize: '12px' }}>System Developed by Anjana Dilshan</p>
         </div>
-
       </div>
     );
   }
 
-
   // =========================================================================
-  // ================= MAIN DASHBOARD VIEW (සාමාන්‍ය පෙනුම) =====================
+  // ================= 3. MAIN DASHBOARD VIEW ================================
   // =========================================================================
   return (
     <div style={{ padding: '20px', fontFamily: 'Arial, sans-serif', backgroundColor: '#ecf0f1', minHeight: '100vh' }}>
-      <h1 style={{ textAlign: 'center', color: '#2c3e50', margin: '0 0 20px 0' }}>Asha Printers - System Dashboard</h1>
+      
+      {/* Header & Logout */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+        <h1 style={{ color: '#2c3e50', margin: '0' }}>Asha Printers - System Dashboard</h1>
+        <button onClick={handleLogout} style={{ padding: '8px 15px', backgroundColor: '#c0392b', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+          🚪 Logout
+        </button>
+      </div>
       
       {/* SUMMARY CARDS */}
       <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', justifyContent: 'center', marginBottom: '30px' }}>
@@ -311,7 +331,6 @@ function App() {
             ))}
           </ul>
         </div>
-
       </div>
     </div>
   );
